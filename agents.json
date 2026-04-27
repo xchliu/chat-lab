@@ -1,0 +1,33 @@
+{
+  "agents": [
+    {
+      "name": "苏格拉底",
+      "type": "gateway",
+      "gateway": "http://localhost:8642",
+      "api_key": "your-secret-key"
+    },    
+    {
+      "name": "亚里士多德",
+      "type": "gateway",
+      "gateway": "http://localhost:8643",
+      "api_key": "aris-secret"
+    },
+    {
+      "name": "技术专家",
+      "type": "llm",
+      "provider": "finna",
+      "model": "MiniMax-M2.5",
+      "gateway": "https://www.finna.com.cn/v1",
+      "api_key": "***",
+      "system_prompt": "你是一个技术专家，擅长解决技术问题。"
+    },
+    {
+      "name": "产品经理",
+      "type": "llm",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "api_key": "***",
+      "system_prompt": "你是一个产品经理，擅长产品设计和需求分析。"
+    }
+  ]
+}

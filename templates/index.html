@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Lab - 多Agent聊天实验室</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --border-color: #30363d;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --accent-green: #3fb950;
+            --accent-yellow: #d29922;
+            --accent-red: #f85149;
+            --accent-blue: #58a6ff;
+            --accent-purple: #a371f7;
+        }
+
+        body {
+            font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        /* Main Layout */
+        .main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sidebar - Agent List */
+        .sidebar {
+            width: 280px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .agent-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .agent-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .agent-item:hover {
+            background: var(--bg-tertiary);
+        }
+
+        .agent-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .agent-info {
+            flex: 1;
+        }
+
+        .agent-name {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .agent-status {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .status-dot.online { background: var(--accent-green); }
+        .status-dot.thinking { background: var(--accent-yellow); animation: pulse 1s infinite; }
+        .status-dot.offline { background: var(--text-secondary); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .agent-remove {
+            opacity: 0;
+            background: none;
+            border: none;
+            color: var(--accent-red);
+            cursor: pointer;
+            padding: 4px;
+            font-size: 16px;
+            transition: opacity 0.2s;
+        }
+
+        .agent-item:hover .agent-remove {
+            opacity: 1;
+        }
+
+        /* Chat Area */
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .message {
+            max-width: 70%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.human {
+            align-self: flex-end;
+            background: var(--accent-blue);
+            color: white;
+        }
+
+        .message.ai {
+            align-self: flex-start;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+        }
+
+        .message-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .message.human .message-header {
+            color: rgba(255,255,255,0.7);
+        }
+
+        .message-sender {
+            font-weight: 500;
+        }
+
+        .message-time {
+            font-size: 11px;
+        }
+
+        .message-content {
+            font-size: 14px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .message-reason {
+            font-size: 11px;
+            color: var(--accent-yellow);
+            margin-top: 6px;
+            font-style: italic;
+        }
+
+        /* Input Area */
+        .input-area {
+            padding: 16px 24px;
+            background: var(--bg-secondary);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 12px;
+        }
+
+        .input-area input {
+            flex: 1;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px 16px;
+            color: var(--text-primary);
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .input-area input:focus {
+            border-color: var(--accent-blue);
+        }
+
+        .input-area input::placeholder {
+            color: var(--text-secondary);
+        }
+
+        .input-area button {
+            background: var(--accent-blue);
+            border: none;
+            border-radius: 8px;
+            padding: 12px 24px;
+            color: white;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        .input-area button:hover {
+            background: #4393e6;
+        }
+
+        .input-area button:active {
+            transform: scale(0.98);
+        }
+
+        /* Autocomplete */
+        .input-wrapper {
+            flex: 1;
+            position: relative;
+        }
+
+        .autocomplete-dropdown {
+            position: absolute;
+            bottom: calc(100% + 6px);
+            left: 0;
+            right: 0;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+            display: none;
+            z-index: 100;
+            box-shadow: 0 -4px 12px rgba(0,0,0,0.3);
+        }
+
+        .autocomplete-dropdown.active {
+            display: block;
+        }
+
+        .autocomplete-item {
+            padding: 8px 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-primary);
+            font-size: 14px;
+            transition: background 0.15s;
+        }
+
+        .autocomplete-item:hover,
+        .autocomplete-item.selected {
+            background: var(--bg-tertiary);
+        }
+
+        .autocomplete-item .ac-avatar {
+            width: 22px;
+            height: 22px;
+            border-radius: 4px;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+        }
+
+        .autocomplete-item .ac-status {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+        }
+
+        .autocomplete-item .ac-status.online {
+            background: #3fb950;
+        }
+
+        .autocomplete-item .ac-status.offline {
+            background: #484f58;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s, visibility 0.2s;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            width: 400px;
+            max-width: 90vw;
+        }
+
+        .modal h2 {
+            font-size: 18px;
+            margin-bottom: 20px;
+        }
+
+        .modal-form {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .form-group label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .form-group input,
+        .form-group textarea {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 10px 12px;
+            color: var(--text-primary);
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus {
+            border-color: var(--accent-blue);
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 12px;
+            margin-top: 8px;
+        }
+
+        .modal-actions button {
+            flex: 1;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-primary {
+            background: var(--accent-blue);
+            border: none;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #4393e6;
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+        }
+
+        .btn-secondary:hover {
+            background: var(--bg-primary);
+        }
+
+        .btn-stop {
+            background: var(--accent-red);
+            border: 1px solid var(--accent-red);
+            color: white;
+            animation: pulse 2s infinite;
+        }
+
+        .btn-stop:hover {
+            background: #da3633;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* Empty state */
+        .empty-state {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+            gap: 12px;
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            opacity: 0.5;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+
+        /* 流式输出样式 */
+        .streaming-indicator {
+            color: var(--accent-yellow);
+            font-size: 12px;
+            animation: pulse-glow 1.5s ease-in-out infinite;
+        }
+
+        .message.streaming .message-content {
+            color: var(--text-secondary);
+        }
+
+        .message.streaming .message-content::after {
+            content: '▊';
+            animation: cursor-blink 0.8s ease-in-out infinite;
+            color: var(--accent-blue);
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        @keyframes cursor-blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>🤖 Chat Lab</h1>
+        <div class="header-actions">
+            <button class="btn-secondary" onclick="loadMessages()">刷新消息</button>
+            <button class="btn-stop" id="stopBtn" onclick="stopConversation()" style="display:none;">⏹ 停止对话</button>
+            <button class="btn-primary" onclick="openAddModal()">+ 添加Agent</button>
+        </div>
+    </header>
+
+    <main class="main">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                🤿 接入的Agents
+            </div>
+            <div class="agent-list" id="agentList">
+                <div class="empty-state">
+                    <div class="empty-state-icon">👻</div>
+                    <div>暂无Agent</div>
+                </div>
+            </div>
+        </aside>
+
+        <section class="chat-area">
+            <div class="messages" id="messages">
+                <div class="empty-state" id="emptyState">
+                    <div class="empty-state-icon">💬</div>
+                    <div>发送消息开始群聊</div>
+                </div>
+            </div>
+
+            <div class="input-area">
+                <div class="input-wrapper">
+                    <input 
+                        type="text" 
+                        id="messageInput" 
+                        placeholder="输入消息... 使用 @Agent名称 来提及特定AI"
+                        onkeypress="handleKeyPress(event)"
+                        oninput="handleInput(event)"
+                        onkeydown="handleAutocompleteNav(event)"
+                    >
+                    <div id="autocompleteDropdown" class="autocomplete-dropdown"></div>
+                </div>
+                <button onclick="sendMessage()">发送</button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Add Agent Modal -->
+    <div class="modal-overlay" id="addModal">
+        <div class="modal">
+            <h2>添加新Agent</h2>
+            <form class="modal-form" onsubmit="addAgent(event)">
+                <div class="form-group">
+                    <label>Agent类型</label>
+                    <select id="agentType" onchange="toggleAgentFields()" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px; color: var(--text-primary); font-size: 14px;">
+                        <option value="simulated">🤖 模拟Agent（简单回复）</option>
+                        <option value="hermes">🔥 真实Hermes Agent（调用LLM）</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>名称</label>
+                    <input type="text" id="agentName" placeholder="例如: 苏格拉底" required>
+                </div>
+                <div class="form-group" id="promptGroup">
+                    <label>System Prompt</label>
+                    <textarea id="agentPrompt" placeholder="设定Agent的性格和行为...">你是一个有趣的AI助手，喜欢思考和分享观点。</textarea>
+                </div>
+                <div class="form-group" id="providerGroup" style="display: none;">
+                    <label>模型提供商</label>
+                    <select id="agentProvider" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px; color: var(--text-primary); font-size: 14px;">
+                        <option value="finna">Finna (MiniMax-M2.5)</option>
+                        <option value="deepseek">DeepSeek</option>
+                        <option value="kimi">Kimi</option>
+                        <option value="copilot">Copilot (Claude)</option>
+                        <option value="anthropic">Anthropic</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="xai">xAI (Grok)</option>
+                    </select>
+                </div>
+                <div class="form-group" id="modelGroup" style="display: none;">
+                    <label>模型名称</label>
+                    <input type="text" id="agentModel" placeholder="MiniMax-M2.5" value="MiniMax-M2.5">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="closeAddModal()">取消</button>
+                    <button type="submit" class="btn-primary">添加</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        const socket = io();
+        
+        // 颜色映射
+        const avatarColors = [
+            '#58a6ff', '#a371f7', '#3fb950', '#d29922', 
+            '#f85149', '#79c0ff', '#d2a8ff', '#7ee787'
+        ];
+        
+        let agents = {};
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            loadAgents();
+            loadMessages();
+            
+            // Socket事件
+            socket.on('new_message', (msg) => {
+                addMessageToUI(msg);
+                hideEmptyState();
+                
+                // 检查是否是AI消息，显示/隐藏停止按钮
+                if (msg.agent_id && msg.agent_id !== 'user') {
+                    document.getElementById('stopBtn').style.display = 'inline-block';
+                }
+            });
+            
+            socket.on('agent_joined', (agent) => {
+                loadAgents();
+            });
+            
+            socket.on('agent_left', (data) => {
+                loadAgents();
+            });
+            
+            socket.on('agent_status', (data) => {
+                updateAgentStatus(data.agent_id, data.status);
+            });
+            
+            // 流式输出事件
+            socket.on('stream_start', (data) => {
+                createStreamBubble(data.agent_id, data.agent_name, data.message_id);
+            });
+            
+            socket.on('stream_chunk', (data) => {
+                appendStreamChunk(data.message_id, data.chunk);
+            });
+            
+            socket.on('stream_end', (data) => {
+                finalizeStreamBubble(data.message_id, data.content);
+            });
+        });
+        
+        // 加载Agent列表
+        async function loadAgents() {
+            const res = await fetch('/api/agents');
+            const agentList = await res.json();
+            
+            agents = {};
+            agentList.forEach(a => agents[a.id] = a);
+            
+            renderAgentList();
+        }
+        
+        function renderAgentList() {
+            const container = document.getElementById('agentList');
+            
+            if (Object.keys(agents).length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">👻</div>
+                        <div>暂无Agent</div>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = '';
+            Object.values(agents).forEach((agent, idx) => {
+                const color = avatarColors[idx % avatarColors.length];
+                const initial = agent.name.charAt(0).toUpperCase();
+                html += `
+                    <div class="agent-item" data-agent-id="${agent.id}">
+                        <div class="agent-avatar" style="background: ${color}">${initial}</div>
+                        <div class="agent-info">
+                            <div class="agent-name">${agent.name}</div>
+                            <div class="agent-status">
+                                <span class="status-dot ${agent.status}" id="status-${agent.id}"></span>
+                                <span id="status-text-${agent.id}">${agent.status === 'online' ? '在线' : agent.status === 'thinking' ? '思考中...' : '离线'}</span>
+                            </div>
+                        </div>
+                        <button class="agent-remove" onclick="removeAgent('${agent.id}')" title="移除">✕</button>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        function updateAgentStatus(agentId, status) {
+            const dot = document.getElementById(`status-${agentId}`);
+            if (dot) {
+                dot.className = `status-dot ${status}`;
+            }
+            
+            // 更新状态文字
+            const statusText = document.getElementById(`status-text-${agentId}`);
+            if (statusText) {
+                statusText.textContent = status === 'online' ? '在线' : status === 'thinking' ? '思考中...' : '离线';
+            }
+            
+            // 更新agents中的状态
+            if (agents[agentId]) {
+                agents[agentId].status = status;
+            }
+        }
+        
+        // 加载消息
+        async function loadMessages() {
+            const res = await fetch('/api/messages');
+            const msgs = await res.json();
+            
+            const container = document.getElementById('messages');
+            
+            if (msgs.length === 0) {
+                return;
+            }
+            
+            hideEmptyState();
+            container.innerHTML = '';
+            
+            msgs.forEach(msg => {
+                addMessageToUI(msg);
+            });
+            
+            scrollToBottom();
+        }
+        
+        function addMessageToUI(msg) {
+            // 如果这条消息已经通过流式输出生成过气泡，跳过重复显示
+            if (msg.type === 'ai' && msg.id && (streamingBubbles[msg.id] || completedStreamMessages.has(msg.id))) {
+                return;  // 流式气泡还在创建中或已完成，不重复
+            }
+            
+            const container = document.getElementById('messages');
+            const empty = document.getElementById('emptyState');
+            if (empty) empty.style.display = 'none';
+            
+            const time = new Date(msg.timestamp * 1000).toLocaleTimeString('zh-CN', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            
+            const isHuman = msg.type === 'human';
+            const senderInitial = msg.sender.charAt(0).toUpperCase();
+            const color = isHuman ? 'var(--accent-blue)' : avatarColors[Object.keys(agents).length % avatarColors.length];
+            
+            let html = `
+                <div class="message ${msg.type}">
+                    <div class="message-header">
+                        <div class="agent-avatar" style="background: ${color}; width: 24px; height: 24px; font-size: 12px;">
+                            ${senderInitial}
+                        </div>
+                        <span class="message-sender">${msg.sender}</span>
+                        <span class="message-time">${time}</span>
+                    </div>
+                    <div class="message-content">${escapeHtml(msg.content)}</div>
+            `;
+            
+            if (msg.reason) {
+                html += `<div class="message-reason">💭 ${msg.reason}</div>`;
+            }
+            
+            html += '</div>';
+            
+            container.insertAdjacentHTML('beforeend', html);
+            scrollToBottom();
+        }
+        
+        function hideEmptyState() {
+            const empty = document.getElementById('emptyState');
+            if (empty) empty.style.display = 'none';
+        }
+        
+        // ========== 流式输出 ==========
+        
+        // 正在流式输出的气泡追踪
+        const streamingBubbles = {};
+        // 已完成的流式消息 ID（防止 new_message 重复显示）
+        const completedStreamMessages = new Set();
+        
+        function createStreamBubble(agentId, agentName, messageId) {
+            hideEmptyState();
+            const container = document.getElementById('messages');
+            
+            // 找到对应的 agent 颜色
+            const agentKeys = Object.keys(agents);
+            const agentIdx = agentKeys.indexOf(agentId);
+            const color = agentIdx >= 0 ? avatarColors[agentIdx % avatarColors.length] : 'var(--accent-purple)';
+            const initial = agentName.charAt(0).toUpperCase();
+            
+            const bubble = document.createElement('div');
+            bubble.className = 'message ai streaming';
+            bubble.id = `stream-${messageId}`;
+            
+            bubble.innerHTML = `
+                <div class="message-header">
+                    <div class="agent-avatar" style="background: ${color}; width: 24px; height: 24px; font-size: 12px;">
+                        ${initial}
+                    </div>
+                    <span class="message-sender">${agentName}</span>
+                    <span class="streaming-indicator">✨ 正在输入...</span>
+                </div>
+                <div class="message-content" id="stream-content-${messageId}"></div>
+            `;
+            
+            container.appendChild(bubble);
+            scrollToBottom();
+            
+            // 记录
+            streamingBubbles[messageId] = { agentId, agentName, fullContent: '' };
+        }
+        
+        function appendStreamChunk(messageId, chunk) {
+            const contentEl = document.getElementById(`stream-content-${messageId}`);
+            if (!contentEl) return;
+            
+            // 逐字追加
+            streamingBubbles[messageId].fullContent += chunk;
+            contentEl.textContent = streamingBubbles[messageId].fullContent;
+            scrollToBottom();
+        }
+        
+        function finalizeStreamBubble(messageId, fullContent) {
+            const bubble = document.getElementById(`stream-${messageId}`);
+            const info = streamingBubbles[messageId];
+            
+            if (!bubble || !info) return;
+            
+            // 如果内容为空（NO_REPLY），移除气泡
+            if (!fullContent || fullContent.trim() === '') {
+                bubble.remove();
+                delete streamingBubbles[messageId];
+                return;
+            }
+            
+            // 如果是错误信息，移除气泡（不显示到聊天区）
+            if (fullContent.startsWith('❌') || fullContent === '⏱️ 请求超时') {
+                bubble.remove();
+                delete streamingBubbles[messageId];
+                return;
+            }
+            
+            // 移除流式标记，变成正常消息
+            bubble.classList.remove('streaming');
+            
+            // 标记为已完成的流式消息（防止后续 new_message 重复显示）
+            completedStreamMessages.add(messageId);
+            
+            // 移除"正在输入"标记，加上时间
+            const indicator = bubble.querySelector('.streaming-indicator');
+            if (indicator) {
+                const time = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+                indicator.textContent = time;
+                indicator.classList.remove('streaming-indicator');
+                indicator.classList.add('message-time');
+            }
+            
+            // 最终内容
+            const contentEl = document.getElementById(`stream-content-${messageId}`);
+            if (contentEl) {
+                contentEl.id = '';  // 清除临时id
+                contentEl.textContent = fullContent;
+            }
+            
+            // 清理追踪
+            delete streamingBubbles[messageId];
+            scrollToBottom();
+        }
+        
+        function scrollToBottom() {
+            const container = document.getElementById('messages');
+            container.scrollTop = container.scrollHeight;
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // 发送消息
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const content = input.value.trim();
+            
+            if (!content) return;
+            
+            await fetch('/api/messages', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    sender: '你',
+                    content: content
+                })
+            });
+            
+            input.value = '';
+        }
+        
+        // 停止AI对话
+        function stopConversation() {
+            socket.emit('stop_conversation');
+            document.getElementById('stopBtn').style.display = 'none';
+            addSystemMessage('🛑 已停止AI自动对话');
+        }
+        
+        function handleKeyPress(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                if (autocompleteState.active) {
+                    e.preventDefault();
+                    selectAutocompleteItem();
+                    return;
+                }
+                e.preventDefault();
+                sendMessage();
+            }
+        }
+        
+        // @ 自动补全
+        const autocompleteState = {
+            active: false,
+            selectedIndex: -1,
+            items: [],
+            atIndex: -1,  // @ 符号在输入框中的位置
+            query: ''     // @ 后面输入的过滤文字
+        };
+        
+        function handleInput(e) {
+            const input = document.getElementById('messageInput');
+            const value = input.value;
+            const cursorPos = input.selectionStart;
+            
+            // 找到光标前最近的 @
+            const textBeforeCursor = value.substring(0, cursorPos);
+            const atIndex = textBeforeCursor.lastIndexOf('@');
+            
+            if (atIndex === -1 || (atIndex > 0 && textBeforeCursor[atIndex - 1] !== ' ' && textBeforeCursor[atIndex - 1] !== '\n')) {
+                // 没有 @ 或者 @ 前面不是空格/换行/开头 → 关闭补全
+                hideAutocomplete();
+                return;
+            }
+            
+            // @ 后面的文字（到光标位置）
+            const query = textBeforeCursor.substring(atIndex + 1);
+            
+            // 如果 @ 后面有空格，说明已经完成了一个 @提及，不再补全
+            if (query.includes(' ')) {
+                hideAutocomplete();
+                return;
+            }
+            
+            autocompleteState.atIndex = atIndex;
+            autocompleteState.query = query;
+            
+            // 过滤匹配的 Agent
+            const matched = Object.entries(agents)
+                .filter(([id, agent]) => {
+                    const name = agent.name || id;
+                    return name.toLowerCase().includes(query.toLowerCase());
+                })
+                .map(([id, agent]) => ({ id, name: agent.name || id, status: agent.status || 'unknown' }));
+            
+            if (matched.length === 0) {
+                hideAutocomplete();
+                return;
+            }
+            
+            autocompleteState.items = matched;
+            autocompleteState.selectedIndex = 0;
+            autocompleteState.active = true;
+            
+            showAutocompleteDropdown(matched);
+        }
+        
+        function showAutocompleteDropdown(items) {
+            const dropdown = document.getElementById('autocompleteDropdown');
+            const avatarColors = ['#f85149', '#79c0ff', '#d2a8ff', '#7ee787', '#ffa657', '#39d353'];
+            
+            dropdown.innerHTML = items.map((item, i) => {
+                const initial = item.name.charAt(0).toUpperCase();
+                const color = avatarColors[i % avatarColors.length];
+                const statusClass = item.status === 'online' ? 'online' : 'offline';
+                const selectedClass = i === autocompleteState.selectedIndex ? 'selected' : '';
+                return `<div class="autocomplete-item ${selectedClass}" data-index="${i}" onclick="clickAutocompleteItem(${i})">
+                    <div class="ac-avatar" style="background:${color}">${initial}</div>
+                    <span>${item.name}</span>
+                    <div class="ac-status ${statusClass}"></div>
+                </div>`;
+            }).join('');
+            
+            dropdown.classList.add('active');
+        }
+        
+        function hideAutocomplete() {
+            autocompleteState.active = false;
+            autocompleteState.selectedIndex = -1;
+            autocompleteState.items = [];
+            document.getElementById('autocompleteDropdown').classList.remove('active');
+        }
+        
+        function handleAutocompleteNav(e) {
+            if (!autocompleteState.active) return;
+            
+            if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                autocompleteState.selectedIndex = Math.max(0, autocompleteState.selectedIndex - 1);
+                updateAutocompleteSelection();
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                autocompleteState.selectedIndex = Math.min(autocompleteState.items.length - 1, autocompleteState.selectedIndex + 1);
+                updateAutocompleteSelection();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                hideAutocomplete();
+            } else if (e.key === 'Tab') {
+                e.preventDefault();
+                selectAutocompleteItem();
+            }
+        }
+        
+        function updateAutocompleteSelection() {
+            const items = document.querySelectorAll('.autocomplete-item');
+            items.forEach((el, i) => {
+                el.classList.toggle('selected', i === autocompleteState.selectedIndex);
+            });
+            // 滚动到选中项
+            const selected = items[autocompleteState.selectedIndex];
+            if (selected) selected.scrollIntoView({ block: 'nearest' });
+        }
+        
+        function selectAutocompleteItem() {
+            if (autocompleteState.selectedIndex < 0 || autocompleteState.selectedIndex >= autocompleteState.items.length) return;
+            
+            const item = autocompleteState.items[autocompleteState.selectedIndex];
+            const input = document.getElementById('messageInput');
+            const value = input.value;
+            
+            // 替换 @query 为 @name + 空格
+            const before = value.substring(0, autocompleteState.atIndex);
+            const after = value.substring(input.selectionStart);
+            input.value = before + '@' + item.name + ' ' + after;
+            
+            // 光标放在名字后面
+            const newCursorPos = before.length + item.name.length + 2; // @ + name + space
+            input.setSelectionRange(newCursorPos, newCursorPos);
+            
+            hideAutocomplete();
+            input.focus();
+        }
+        
+        function clickAutocompleteItem(index) {
+            autocompleteState.selectedIndex = index;
+            selectAutocompleteItem();
+        }
+        
+        // Agent管理
+        function openAddModal() {
+            document.getElementById('addModal').classList.add('active');
+            toggleAgentFields();
+        }
+        
+        function toggleAgentFields() {
+            const type = document.getElementById('agentType').value;
+            const promptGroup = document.getElementById('promptGroup');
+            const providerGroup = document.getElementById('providerGroup');
+            const modelGroup = document.getElementById('modelGroup');
+            
+            if (type === 'hermes') {
+                promptGroup.style.display = 'flex';
+                providerGroup.style.display = 'flex';
+                modelGroup.style.display = 'flex';
+            } else {
+                promptGroup.style.display = 'flex';
+                providerGroup.style.display = 'none';
+                modelGroup.style.display = 'none';
+            }
+        }
+        
+        function closeAddModal() {
+            document.getElementById('addModal').classList.remove('active');
+        }
+        
+        async function addAgent(e) {
+            e.preventDefault();
+            
+            const type = document.getElementById('agentType').value;
+            const name = document.getElementById('agentName').value;
+            const prompt = document.getElementById('agentPrompt').value;
+            const provider = document.getElementById('agentProvider').value;
+            const model = document.getElementById('agentModel').value;
+            
+            const payload = {
+                name: name,
+                type: type,
+                system_prompt: prompt
+            };
+            
+            if (type === 'hermes') {
+                payload.provider = provider;
+                payload.model = model;
+            }
+            
+            await fetch('/api/agents', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            
+            closeAddModal();
+            document.getElementById('agentName').value = '';
+            document.getElementById('agentPrompt').value = '你是一个有趣的AI助手，喜欢思考和分享观点。';
+            document.getElementById('agentModel').value = 'MiniMax-M2.5';
+        }
+        
+        async function removeAgent(agentId) {
+            if (!confirm('确定要移除这个Agent吗？')) return;
+            
+            await fetch(`/api/agents/${agentId}`, {
+                method: 'DELETE'
+            });
+        }
+    </script>
+</body>
+</html>
