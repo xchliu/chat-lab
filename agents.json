@@ -1,33 +1,44 @@
 {
   "agents": [
     {
+      "id": "d3870d9b",
       "name": "苏格拉底",
-      "type": "gateway",
+      "system_prompt": "你是一个有帮助的AI助手。",
+      "model": "MiniMax-M2.5",
+      "provider": "finna",
       "gateway": "http://localhost:8642",
-      "api_key": "your-secret-key"
-    },    
-    {
-      "name": "亚里士多德",
-      "type": "gateway",
-      "gateway": "http://localhost:8643",
-      "api_key": "aris-secret"
+      "api_key": "your-secret-key",
+      "type": "gateway"
     },
     {
-      "name": "技术专家",
-      "type": "llm",
-      "provider": "finna",
+      "id": "941516d8",
+      "name": "亚里士多德",
+      "system_prompt": "你是一个有帮助的AI助手。",
       "model": "MiniMax-M2.5",
+      "provider": "finna",
+      "gateway": "http://localhost:8643",
+      "api_key": "aris-secret",
+      "type": "gateway"
+    },
+    {
+      "id": "2c03fb2f",
+      "name": "技术专家",
+      "system_prompt": "你是一个技术专家，擅长解决技术问题。",
+      "model": "MiniMax-M2.5",
+      "provider": "finna",
       "gateway": "https://www.finna.com.cn/v1",
       "api_key": "***",
-      "system_prompt": "你是一个技术专家，擅长解决技术问题。"
+      "type": "llm"
     },
     {
+      "id": "d1f8cade",
       "name": "产品经理",
-      "type": "llm",
-      "provider": "deepseek",
+      "system_prompt": "你是一个产品经理，擅长产品设计和需求分析。",
       "model": "deepseek-chat",
+      "provider": "deepseek",
+      "gateway": "",
       "api_key": "***",
-      "system_prompt": "你是一个产品经理，擅长产品设计和需求分析。"
+      "type": "llm"
     }
   ]
 }

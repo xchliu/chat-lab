@@ -245,7 +245,7 @@
         }
 
         .input-area input {
-            flex: 1;
+            width: 100%;
             background: var(--bg-tertiary);
             border: 1px solid var(--border-color);
             border-radius: 8px;
@@ -404,6 +404,12 @@
             color: var(--text-secondary);
             text-transform: uppercase;
             letter-spacing: 0.5px;
+        }
+
+        .field-hint {
+            font-size: 12px;
+            color: var(--text-tertiary);
+            margin-top: 2px;
         }
 
         .form-group input,
@@ -597,27 +603,39 @@
                 <div class="form-group">
                     <label>Agent类型</label>
                     <select id="agentType" onchange="toggleAgentFields()" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px; color: var(--text-primary); font-size: 14px;">
-                        <option value="simulated">🤖 模拟Agent（简单回复）</option>
-                        <option value="hermes">🔥 真实Hermes Agent（调用LLM）</option>
+                        <option value="gateway">🔥 Hermes/OpenClaw Gateway</option>
+                        <option value="llm">🤖 直接调用 LLM API</option>
+                        <option value="simulated">⚡ 模拟Agent（测试用）</option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label>名称</label>
                     <input type="text" id="agentName" placeholder="例如: 苏格拉底" required>
                 </div>
-                <div class="form-group" id="promptGroup">
-                    <label>System Prompt</label>
-                    <textarea id="agentPrompt" placeholder="设定Agent的性格和行为...">你是一个有趣的AI助手，喜欢思考和分享观点。</textarea>
+
+                <!-- Gateway 配置 -->
+                <div class="form-group" id="gatewayGroup" style="display: flex;">
+                    <label>Gateway 地址</label>
+                    <input type="text" id="agentGateway" placeholder="例如: http://localhost:8642">
+                    <small class="field-hint">Hermes 或 OpenClaw 的网关地址（含端口号）</small>
                 </div>
+                <div class="form-group" id="gatewayKeyGroup" style="display: flex;">
+                    <label>API Key</label>
+                    <input type="password" id="agentGatewayKey" placeholder="Gateway 的认证密钥（可选）">
+                    <small class="field-hint">Hermes 的 API_SERVER_KEY 或 OpenClaw 的认证 token</small>
+                </div>
+
+                <!-- LLM 配置 -->
                 <div class="form-group" id="providerGroup" style="display: none;">
                     <label>模型提供商</label>
-                    <select id="agentProvider" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px; color: var(--text-primary); font-size: 14px;">
+                    <select id="agentProvider" onchange="updateDefaultModel()" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px; color: var(--text-primary); font-size: 14px;">
                         <option value="finna">Finna (MiniMax-M2.5)</option>
+                        <option value="finna_kimi">Finna (Kimi K2.6)</option>
+                        <option value="finna_glm">Finna (GLM-5.1)</option>
                         <option value="deepseek">DeepSeek</option>
-                        <option value="kimi">Kimi</option>
-                        <option value="copilot">Copilot (Claude)</option>
-                        <option value="anthropic">Anthropic</option>
-                        <option value="openai">OpenAI</option>
+                        <option value="kimi">Kimi (Moonshot)</option>
+                        <option value="anthropic">Anthropic (Claude)</option>
+                        <option value="openai">OpenAI (GPT)</option>
                         <option value="xai">xAI (Grok)</option>
                     </select>
                 </div>
@@ -625,6 +643,23 @@
                     <label>模型名称</label>
                     <input type="text" id="agentModel" placeholder="MiniMax-M2.5" value="MiniMax-M2.5">
                 </div>
+                <div class="form-group" id="llmKeyGroup" style="display: none;">
+                    <label>API Key</label>
+                    <input type="password" id="agentLlmKey" placeholder="LLM API 的密钥">
+                    <small class="field-hint">提供商的 API Key。如果使用 Finna，可留空（使用内置 key）</small>
+                </div>
+                <div class="form-group" id="llmBaseUrlGroup" style="display: none;">
+                    <label>自定义 Base URL（可选）</label>
+                    <input type="text" id="agentLlmBaseUrl" placeholder="覆盖默认 API 地址">
+                    <small class="field-hint">留空使用提供商默认地址，填入可覆盖（如代理地址）</small>
+                </div>
+
+                <!-- 通用配置 -->
+                <div class="form-group" id="promptGroup" style="display: flex;">
+                    <label>System Prompt</label>
+                    <textarea id="agentPrompt" placeholder="设定Agent的性格和行为...">你是一个有趣的AI助手，喜欢思考和分享观点。</textarea>
+                </div>
+
                 <div class="modal-actions">
                     <button type="button" class="btn-secondary" onclick="closeAddModal()">取消</button>
                     <button type="submit" class="btn-primary">添加</button>
@@ -1108,18 +1143,54 @@
         
         function toggleAgentFields() {
             const type = document.getElementById('agentType').value;
-            const promptGroup = document.getElementById('promptGroup');
+            const gatewayGroup = document.getElementById('gatewayGroup');
+            const gatewayKeyGroup = document.getElementById('gatewayKeyGroup');
             const providerGroup = document.getElementById('providerGroup');
             const modelGroup = document.getElementById('modelGroup');
+            const llmKeyGroup = document.getElementById('llmKeyGroup');
+            const llmBaseUrlGroup = document.getElementById('llmBaseUrlGroup');
+            const promptGroup = document.getElementById('promptGroup');
             
-            if (type === 'hermes') {
+            // 先全部隐藏
+            gatewayGroup.style.display = 'none';
+            gatewayKeyGroup.style.display = 'none';
+            providerGroup.style.display = 'none';
+            modelGroup.style.display = 'none';
+            llmKeyGroup.style.display = 'none';
+            llmBaseUrlGroup.style.display = 'none';
+            promptGroup.style.display = 'none';
+            
+            if (type === 'gateway') {
+                gatewayGroup.style.display = 'flex';
+                gatewayKeyGroup.style.display = 'flex';
                 promptGroup.style.display = 'flex';
+            } else if (type === 'llm') {
                 providerGroup.style.display = 'flex';
                 modelGroup.style.display = 'flex';
-            } else {
+                llmKeyGroup.style.display = 'flex';
+                llmBaseUrlGroup.style.display = 'flex';
                 promptGroup.style.display = 'flex';
-                providerGroup.style.display = 'none';
-                modelGroup.style.display = 'none';
+            }
+            // simulated 不需要任何额外配置
+        }
+        
+        // Provider 切换时自动更新默认模型
+        const providerModelMap = {
+            'finna': 'MiniMax-M2.5',
+            'finna_kimi': 'kimi-k2.6',
+            'finna_glm': 'glm-5.1',
+            'deepseek': 'deepseek-chat',
+            'kimi': 'moonshot-v1-8k',
+            'anthropic': 'claude-sonnet-4-20250514',
+            'openai': 'gpt-4o',
+            'xai': 'grok-3'
+        };
+        
+        function updateDefaultModel() {
+            const provider = document.getElementById('agentProvider').value;
+            const modelInput = document.getElementById('agentModel');
+            if (providerModelMap[provider]) {
+                modelInput.value = providerModelMap[provider];
             }
         }
         
@@ -1133,8 +1204,6 @@
             const type = document.getElementById('agentType').value;
             const name = document.getElementById('agentName').value;
             const prompt = document.getElementById('agentPrompt').value;
-            const provider = document.getElementById('agentProvider').value;
-            const model = document.getElementById('agentModel').value;
             
             const payload = {
                 name: name,
@@ -1142,9 +1211,27 @@
                 system_prompt: prompt
             };
             
-            if (type === 'hermes') {
+            if (type === 'gateway') {
+                const gateway = document.getElementById('agentGateway').value.trim();
+                const apiKey = document.getElementById('agentGatewayKey').value.trim();
+                if (!gateway) {
+                    alert('请输入 Gateway 地址');
+                    return;
+                }
+                payload.gateway = gateway;
+                payload.api_key = apiKey;
+            } else if (type === 'llm') {
+                const provider = document.getElementById('agentProvider').value;
+                const model = document.getElementById('agentModel').value.trim();
+                const apiKey = document.getElementById('agentLlmKey').value.trim();
+                const baseUrl = document.getElementById('agentLlmBaseUrl').value.trim();
+                
                 payload.provider = provider;
                 payload.model = model;
+                payload.api_key = apiKey;
+                if (baseUrl) {
+                    payload.gateway = baseUrl;  // gateway 字段复用为自定义 base_url
+                }
             }
             
             await fetch('/api/agents', {
@@ -1154,7 +1241,12 @@
             });
             
             closeAddModal();
+            // 清空表单
             document.getElementById('agentName').value = '';
+            document.getElementById('agentGateway').value = '';
+            document.getElementById('agentGatewayKey').value = '';
+            document.getElementById('agentLlmKey').value = '';
+            document.getElementById('agentLlmBaseUrl').value = '';
             document.getElementById('agentPrompt').value = '你是一个有趣的AI助手，喜欢思考和分享观点。';
             document.getElementById('agentModel').value = 'MiniMax-M2.5';
         }

@@ -118,31 +118,39 @@ def health_check_all():
     print(f"[Chat Lab] 健康检查完成: {online}在线, {offline}离线")
 
 def start_health_check_loop():
-    """启动定期健康检查（每60秒）"""
+    """启动定期健康检查（每60秒）+ 配置持久化（每5分钟）"""
     def loop():
+        save_counter = 0
         while True:
             time.sleep(60)
             health_check_all()
+            save_counter += 1
+            # 每5分钟持久化一次（保存session_id等动态数据）
+            if save_counter >= 5:
+                save_agents()
+                save_counter = 0
     
     thread = threading.Thread(target=loop, daemon=True)
     thread.start()
-    print("[Chat Lab] 健康检查循环已启动（每60秒）")
+    print("[Chat Lab] 健康检查循环已启动（每60秒），配置持久化每5分钟")
+
+AGENTS_CONFIG_PATH = os.path.join(os.path.dirname(__file__), 'agents.json')
 
 # 加载预设Agent配置
 def load_agent_config():
-    """从配置文件加载预设Agent"""
-    config_path = os.path.join(os.path.dirname(__file__), 'agents.json')
-    if not os.path.exists(config_path):
-        print(f"[Chat Lab] 配置文件不存在: {config_path}")
+    """从配置文件加载预设Agent，保留原有ID和session_id"""
+    if not os.path.exists(AGENTS_CONFIG_PATH):
+        print(f"[Chat Lab] 配置文件不存在: {AGENTS_CONFIG_PATH}")
         return
     
     try:
-        with open(config_path, 'r', encoding='utf-8') as f:
+        with open(AGENTS_CONFIG_PATH, 'r', encoding='utf-8') as f:
             config = json.load(f)
         
         with agent_lock:
             for agent_config in config.get('agents', []):
-                agent_id = generate_id()
+                # 保留原有 ID，确保重启后 session_id 能对应到同一个 Agent
+                agent_id = agent_config.get('id') or generate_id()
                 agent_type = agent_config.get('type', 'simulated')
                 agents[agent_id] = {
                     'name': agent_config.get('name', f'Agent_{len(agents)+1}'),
@@ -154,13 +162,38 @@ def load_agent_config():
                     'type': agent_type,
                     'status': 'online',
                     'last_seen': time.time(),
-                    'session_id': None  # Hermes gateway 会话持续性
+                    'session_id': agent_config.get('session_id'),  # 恢复会话持续性
+                    'last_triggered': 0,
                 }
-                print(f"[Chat Lab] 加载Agent: {agent_config['name']} ({agent_type})")
+                print(f"[Chat Lab] 加载Agent: {agents[agent_id]['name']} ({agent_type}) id={agent_id}")
         
         print(f"[Chat Lab] 共加载 {len(config.get('agents', []))} 个预设Agent")
     except Exception as e:
         print(f"[Chat Lab] 加载配置失败: {e}")
+
+# 持久化Agent配置
+def save_agents():
+    """将当前agents写入agents.json，只持久化配置字段，运行时字段（session_id/status/last_triggered等）不存"""
+    config = {'agents': []}
+    with agent_lock:
+        for agent_id, agent in agents.items():
+            config['agents'].append({
+                'id': agent_id,
+                'name': agent['name'],
+                'system_prompt': agent['system_prompt'],
+                'model': agent['model'],
+                'provider': agent['provider'],
+                'gateway': agent['gateway'],
+                'api_key': agent['api_key'],
+                'type': agent['type'],
+            })
+    
+    try:
+        with open(AGENTS_CONFIG_PATH, 'w', encoding='utf-8') as f:
+            json.dump(config, f, ensure_ascii=False, indent=2)
+        print(f"[Chat Lab] Agent配置已持久化 ({len(config['agents'])} 个)")
+    except Exception as e:
+        print(f"[Chat Lab] 持久化失败: {e}")
 
 # 启动时加载配置 + 健康检查
 load_agent_config()
@@ -170,12 +203,13 @@ start_health_check_loop()
 # 支持的模型提供商
 SUPPORTED_PROVIDERS = [
     ('finna', 'MiniMax-M2.5'),
+    ('finna_kimi', 'kimi-k2.6'),
+    ('finna_glm', 'glm-5.1'),
     ('deepseek', 'deepseek-chat'),
-    ('kimi', 'kimi-k2.6'),
-    ('copilot', 'claude-opus-4.6'),
+    ('kimi', 'moonshot-v1-8k'),
     ('anthropic', 'claude-sonnet-4-20250514'),
     ('openai', 'gpt-4o'),
-    ('xai', 'grok-2'),
+    ('xai', 'grok-3'),
 ]
 
 @app.route('/')
@@ -204,24 +238,21 @@ def add_agent():
     """添加Agent"""
     data = request.json
     agent_id = generate_id()
-    agent_type = data.get('type', 'simulated')  # 'simulated' 或 'hermes'
-    provider = data.get('provider', 'finna')
-    model = data.get('model', 'MiniMax-M2.5')
-    gateway = data.get('gateway', '')
-    api_key = data.get('api_key', '')
+    agent_type = data.get('type', 'simulated')  # 'gateway', 'llm' 或 'simulated'
     
     with agent_lock:
         agents[agent_id] = {
             'name': data.get('name', f'Agent_{len(agents)+1}'),
             'system_prompt': data.get('system_prompt', '你是一个有帮助的AI助手。'),
-            'model': model,
-            'provider': provider,
-            'gateway': gateway,
-            'api_key': api_key,
-            'type': agent_type,  # 'simulated' 或 'hermes'
+            'model': data.get('model', 'MiniMax-M2.5'),
+            'provider': data.get('provider', 'finna'),
+            'gateway': data.get('gateway', ''),
+            'api_key': data.get('api_key', ''),
+            'type': agent_type,
             'status': 'online',
             'last_seen': time.time(),
-            'session_id': None  # Hermes gateway 会话持续性
+            'session_id': None,  # Hermes gateway 会话持续性
+            'last_triggered': 0,  # cooldown 控制
         }
     
     # 广播新Agent加入
@@ -231,6 +262,16 @@ def add_agent():
         'status': 'online',
         'type': agent_type
     })
+    
+    # 立即对新 Agent 做健康检查
+    with agent_lock:
+        new_agent = agents.get(agent_id)
+    if new_agent:
+        healthy = check_agent_health(new_agent)
+        update_agent_status(agent_id, 'online' if healthy else 'offline')
+    
+    # 持久化
+    save_agents()
     
     return jsonify({'success': True, 'agent_id': agent_id})
 
@@ -246,14 +287,19 @@ def remove_agent(agent_id):
         if agent_id in agents:
             name = agents[agent_id]['name']
             del agents[agent_id]
-            
-            # 广播Agent离开
-            socketio.emit('agent_left', {
-                'id': agent_id,
-                'name': name
-            })
-            return jsonify({'success': True})
-    return jsonify({'success': False, 'error': 'Agent not found'})
+        else:
+            return jsonify({'success': False, 'error': 'Agent not found'})
+    
+    # 广播Agent离开（在锁外）
+    socketio.emit('agent_left', {
+        'id': agent_id,
+        'name': name
+    })
+    
+    # 持久化（在锁外，避免死锁）
+    save_agents()
+    
+    return jsonify({'success': True})
 
 # ========== 消息API ==========
 
@@ -558,12 +604,18 @@ def stream_llm(agent, prompt):
     api_key = agent.get('api_key', '')
     
     # 获取对应的 base_url 和 key_env
-    base_url = gateway
+    base_url = gateway  # gateway 字段作为自定义 base_url
     key_name = None
     
     if provider == 'finna':
         base_url = base_url or 'https://www.finna.com.cn/v1'
         key_name = 'FINNA_API_KEY'
+    elif provider == 'finna_kimi':
+        base_url = base_url or 'https://www.finna.com.cn/v1'
+        key_name = 'FINNA_KIMI_API_KEY'
+    elif provider == 'finna_glm':
+        base_url = base_url or 'https://www.finna.com.cn/v1'
+        key_name = 'FINNA_GLM_API_KEY'
     elif provider == 'deepseek':
         base_url = base_url or 'https://api.deepseek.com/v1'
         key_name = 'DEEPSEEK_API_KEY'
@@ -737,12 +789,18 @@ def call_llm(agent, prompt):
     api_key = agent.get('api_key', '')
     
     # 获取对应的 base_url 和 key_env
-    base_url = gateway
+    base_url = gateway  # gateway 字段作为自定义 base_url
     key_name = None
     
     if provider == 'finna':
         base_url = base_url or 'https://www.finna.com.cn/v1'
         key_name = 'FINNA_API_KEY'
+    elif provider == 'finna_kimi':
+        base_url = base_url or 'https://www.finna.com.cn/v1'
+        key_name = 'FINNA_KIMI_API_KEY'
+    elif provider == 'finna_glm':
+        base_url = base_url or 'https://www.finna.com.cn/v1'
+        key_name = 'FINNA_GLM_API_KEY'
     elif provider == 'deepseek':
         base_url = base_url or 'https://api.deepseek.com/v1'
         key_name = 'DEEPSEEK_API_KEY'
